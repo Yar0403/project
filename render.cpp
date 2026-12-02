@@ -1,5 +1,6 @@
 #include <iostream>
 #include <iomanip>
+#include <string>
 #include <cmath>
 
 #include "params.h"
@@ -7,6 +8,8 @@
 #include "render.h"
 
 using namespace std;
+
+const int SEP_W = 93;
 
 char grid[GRID_H][GRID_W + 1];
 
@@ -86,9 +89,22 @@ void show_message(const char text[]) {
     message_frames = 60;
 }
 
+static string pad(const string& s, int width)
+{
+    int len = 0;
+    for (unsigned char c : s)
+    {
+        if ((c & 0xC0) != 0x80)
+        {
+            len++;
+        }
+    }
+    return s + string(width > len ? width - len : 0, ' ');
+}
+
 void calc_row(const char label[], char kind, int prec, double v1, double v2)
 {
-    cout << ' ' << label << ' ';
+    cout << ' ' << pad(label, 20) << ' ';
     if (kind == 'e')
     {
         cout << scientific << showpos;
@@ -97,17 +113,16 @@ void calc_row(const char label[], char kind, int prec, double v1, double v2)
     {
         cout << fixed;
     }
-    cout << setprecision(prec) << setw(12) << v1;
+    cout << setprecision(prec) << setw(11) << v1;
     cout << "  ";
-    cout << setw(12) << v2;
-    cout << "          ";
+    cout << setw(11) << v2;
     cout << defaultfloat << noshowpos << setprecision(6);
 }
 
 void print_right_part(int row)
 {
     if (row == 0) {
-        cout << "ПАРАМЕТРЫ                     значение   ед.     допустимо          ";
+        cout << "   ПАРАМЕТРЫ            значение  ед.";
     }
     else if (row >= 1 && row <= PARAM_COUNT)
     {
@@ -117,23 +132,22 @@ void print_right_part(int row)
         {
             marker = '>';
         }
-        cout << marker << '[' << info[n].key << "] " << info[n].name << ' '
-            << setw(10) << p[n] << "  " << info[n].unit
-            << "  [" << info[n].min << " .. " << info[n].max << "]        ";
+        cout << marker << info[n].key << ' ' << pad(info[n].name, 18) << ' '
+            << setw(10) << p[n] << "  " << info[n].unit;
     }
     else
     {
         int calc_line = row - PARAM_COUNT;
-        if (calc_line == 1)      cout << "РАСЧЁТ                          Груз 1        Груз 2                ";
-        else if (calc_line == 2) calc_row("Среда (1-верх, 2-низ)   ", 'f', 0, (double)bob1.medium, (double)bob2.medium);
-        else if (calc_line == 3) calc_row("Сила Архимеда Fa, Н     ", 'f', 4, bob1.fa, bob2.fa);
-        else if (calc_line == 4) calc_row("Длина L, м              ", 'f', 6, bob1.len, bob2.len);
-        else if (calc_line == 5) calc_row("Удлинение dL/L0         ", 'e', 3, bob1.len / p[P_L1] - 1.0, bob2.len / p[P_L2] - 1.0);
-        else if (calc_line == 6) calc_row("Температура, К          ", 'f', 2, bob1.temp, bob2.temp);
-        else if (calc_line == 7) calc_row("Высота груза, м         ", 'f', 2, bob1.height, bob2.height);
-        else if (calc_line == 8) calc_row("Ускорение g, м/с^2      ", 'f', 5, bob1.g, bob2.g);
-        else if (calc_line == 9) calc_row("Угол, град              ", 'f', 1, y[0] * 180.0 / PI, y[2] * 180.0 / PI);
-        else if (calc_line == 10) calc_row("Ветер на грузе, м/с     ", 'f', 3, bob1.wind, bob2.wind);
+        if (calc_line == 1)      cout << " РАСЧЁТ                    Груз 1       Груз 2";
+        else if (calc_line == 2) calc_row("Среда", 'f', 0, (double)bob1.medium, (double)bob2.medium);
+        else if (calc_line == 3) calc_row("Сила Архимеда, Н", 'f', 4, bob1.fa, bob2.fa);
+        else if (calc_line == 4) calc_row("Длина, м", 'f', 6, bob1.len, bob2.len);
+        else if (calc_line == 5) calc_row("Удлинение", 'e', 3, bob1.len / p[P_L1] - 1.0, bob2.len / p[P_L2] - 1.0);
+        else if (calc_line == 6) calc_row("Температура, К", 'f', 2, bob1.temp, bob2.temp);
+        else if (calc_line == 7) calc_row("Высота, м", 'f', 2, bob1.height, bob2.height);
+        else if (calc_line == 8) calc_row("g, м/с^2", 'f', 5, bob1.g, bob2.g);
+        else if (calc_line == 9) calc_row("Угол, град", 'f', 1, y[0] * 180.0 / PI, y[2] * 180.0 / PI);
+        else if (calc_line == 10) calc_row("Ветер, м/с", 'f', 3, bob1.wind, bob2.wind);
     }
 }
 
@@ -142,7 +156,7 @@ void print_header(const char tail[])
     cout << " ДВОЙНОЙ МАЯТНИК   t = " << fixed << setprecision(2) << sim_time
         << " с   Граница сред: " << showpos << p[P_BOUND] << noshowpos
         << " м   Ветер: " << showpos << setprecision(1) << p[P_WIND] << noshowpos
-        << " м/с" << tail << '\n';
+        << " м/с" << tail << "\033[K\n";
     cout << defaultfloat << setprecision(6);
 }
 
@@ -153,46 +167,37 @@ void draw_screen()
     cout << "\033[H";
 
     if (paused) {
-        print_header("   [ПАУЗА]          ");
+        print_header("   [ПАУЗА]");
     }
     else {
-        print_header("                    ");
+        print_header("");
     }
 
     for (int r = 0; r < GRID_H; r++) {
         cout << grid[r] << " | ";
         print_right_part(r);
-        cout << '\n';
+        cout << "\033[K\n";
     }
 
-    for (int i = 0; i < 115; i++) {
-        cout << '-';
-    }
-    cout << '\n';
+    cout << string(SEP_W, '-') << "\033[K\n";
+
+    cout << " Граница двух сред: [+] поднять   [-] опустить\033[K\n";
 
     if (mode == MODE_NORMAL) {
+        cout << ' ';
         if (message_frames > 0) {
-            cout << ' ' << left << setw(105) << message_text << right << '\n';
+            cout << message_text;
         }
-        else {
-            cout << " Клавиши параметров: T, K, G, H, E, B (граница), V/U (вязкость), D/F (плотность сред), W (ветер), 1-8.   \n";
-        }
-        cout << " Быстрая регулировка высоты границы двух сред: [+] поднять выше   [-] опустить ниже                      \n";
-        cout << " [P] пауза    [R] сброс углов    [Q] выход                                                               \n";
+        cout << "\033[K\n\033[K";
     }
     else if (mode == MODE_INPUT) {
-        cout << " Ввод: [" << info[selected].key << "] " << info[selected].name
-            << " (" << info[selected].unit << ")   допустимо от "
-            << info[selected].min << " до " << info[selected].max
-            << "                              \n";
-        cout << " Значение: " << input_text << "_   " << left << setw(65) << error_text << right << '\n';
-        cout << " [Enter] далее    [Esc] отмена    [Backspace] стереть    (можно писать 1.5e-5)                           \n";
+        cout << " Ввод: " << info[selected].name << ", " << info[selected].unit
+            << "   от " << info[selected].min << " до " << info[selected].max << "\033[K\n";
+        cout << " Значение: " << input_text << "_   " << error_text << "\033[K";
     }
     else {
         cout << " Применить: " << info[selected].name << " = " << new_value << ' '
-            << info[selected].unit << " ?                                                \n";
-        cout << " [Enter] или [Y] - да      [Esc] или [N] - нет                                                           \n";
-        cout << "                                                                                                         \n";
+            << info[selected].unit << " ?\033[K\n\033[K";
     }
 
     cout.flush();

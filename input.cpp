@@ -67,21 +67,20 @@ void stop_input(const char msg[]) {
     }
 }
 
-static void move_bound(double delta, const char msg[]) {
+static void move_bound(double delta) {
     double v = p[P_BOUND] + delta;
     if (v >= info[P_BOUND].min && v <= info[P_BOUND].max) {
         p[P_BOUND] = v;
     }
-    show_message(msg);
 }
 
 static void handle_normal(int c) {
     if (c == '+' || c == '=') {
-        move_bound(0.1, "Граница сред поднята (+0.1 м).");
+        move_bound(0.1);
         return;
     }
     if (c == '-' || c == '_') {
-        move_bound(-0.1, "Граница сред опущена (-0.1 м).");
+        move_bound(-0.1);
         return;
     }
 
