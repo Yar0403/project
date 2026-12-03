@@ -5,7 +5,7 @@ const double PI = 3.14159265358979323846;
 const double EARTH_RADIUS = 6371000.0;
 const double BASE_TEMP = 293.15;
 const double DT = 0.001;
-const int    GRID_W = 44;
+const int    GRID_W = 59;
 const int    GRID_H = 31;
 
 const int P_TEMP = 0;

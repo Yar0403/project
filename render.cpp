@@ -9,7 +9,7 @@
 
 using namespace std;
 
-const int SEP_W = 93;
+const int SEP_W = 110;
 
 char grid[GRID_H][GRID_W + 1];
 
