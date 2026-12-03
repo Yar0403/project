@@ -148,6 +148,7 @@ void print_right_part(int row)
         else if (calc_line == 8) calc_row("g, м/с^2", 'f', 5, bob1.g, bob2.g);
         else if (calc_line == 9) calc_row("Угол, град", 'f', 1, y[0] * 180.0 / PI, y[2] * 180.0 / PI);
         else if (calc_line == 10) calc_row("Ветер, м/с", 'f', 3, bob1.wind, bob2.wind);
+        else if (calc_line == 11) calc_row("Погружён, %", 'f', 0, bob1.sub * 100.0, bob2.sub * 100.0);
     }
 }
 
@@ -182,6 +183,7 @@ void draw_screen()
     cout << string(SEP_W, '-') << "\033[K\n";
 
     cout << " Граница двух сред: [+] поднять   [-] опустить\033[K\n";
+    cout << " [P] пауза   [R] сброс углов   [Q] выход\033[K\n";
 
     if (mode == MODE_NORMAL) {
         cout << ' ';

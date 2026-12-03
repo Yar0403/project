@@ -6,10 +6,11 @@ struct Bob {
     double temp;
     double height;
     double g;
-    double drag;
+    double mu;
     double rho_env;
     double fa;
     double wind;
+    double sub;
     int medium;
 };
 
