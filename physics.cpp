@@ -1,4 +1,5 @@
 #include <cmath>
+#include <algorithm>
 
 #include "params.h"
 #include "physics.h"
@@ -6,11 +7,11 @@
 using namespace std;
 
 const double WIND_DEPTH = 1.0;
+const double SUSP_ZETA = 0.01;
 
-Bob bob1;
-Bob bob2;
+Bob bobs[NMAX];
 
-double y[4];
+double y[2 * NMAX + 2];
 double sim_time = 0.0;
 
 int round_to_int(double x)
@@ -48,6 +49,70 @@ double gravity_at(double h)
 static double ball_radius(double vol)
 {
     return pow(3.0 * vol / (4.0 * PI), 1.0 / 3.0);
+}
+
+static double bob_mass(int i)
+{
+    return (i == 0) ? p[P_M1] : p[P_M2];
+}
+
+static double bob_len0(int i)
+{
+    return (i == 0) ? p[P_L1] : p[P_L2];
+}
+
+static double bob_vol(int i)
+{
+    return (i == 0) ? p[P_VOL1] : p[P_VOL2];
+}
+
+int bob_count()
+{
+    int n = round_to_int(p[P_N]);
+    if (n < 1)
+    {
+        n = 1;
+    }
+    if (n > NMAX)
+    {
+        n = NMAX;
+    }
+    return n;
+}
+
+bool is_elastic()
+{
+    return p[P_SUSP] > 0.5;
+}
+
+double support_z()
+{
+    if (!is_elastic())
+    {
+        return 0.0;
+    }
+    return y[2 * bob_count()];
+}
+
+double max_deflection()
+{
+    if (!is_elastic())
+    {
+        return 0.0;
+    }
+    double mass_sum = 0.0;
+    double total = 0.0;
+    for (int i = 0; i < bob_count(); i++)
+    {
+        mass_sum += bob_mass(i);
+        total += bob_len0(i);
+    }
+    double zmax = 3.0 * mass_sum * p[P_G] / p[P_SK];
+    if (zmax > total)
+    {
+        zmax = total;
+    }
+    return zmax;
 }
 
 Bob make_bob(double h, double l0, double angle, double vol)
@@ -135,8 +200,13 @@ Bob make_bob(double h, double l0, double angle, double vol)
 
 void update_rods()
 {
-    bob1 = make_bob(p[P_HEIGHT], p[P_L1], y[0], p[P_VOL1]);
-    bob2 = make_bob(bob1.height, p[P_L2], y[2], p[P_VOL2]);
+    int n = bob_count();
+    double h = p[P_HEIGHT] + support_z();
+    for (int i = 0; i < n; i++)
+    {
+        bobs[i] = make_bob(h, bob_len0(i), y[2 * i], bob_vol(i));
+        h = bobs[i].height;
+    }
 }
 
 static double drag_k(const Bob& b, double vol, double mass, double ux, double uy)
@@ -167,82 +237,178 @@ static double drag_k(const Bob& b, double vol, double mass, double ux, double uy
     return k;
 }
 
-void motion(double s[4], double d[4])
+static void solve_system(double A[][NMAX + 2], int m, double x[])
 {
-    double a1 = s[0];
-    double w1 = s[1];
-    double a2 = s[2];
-    double w2 = s[3];
+    for (int c = 0; c < m; c++)
+    {
+        int best = c;
+        for (int r = c + 1; r < m; r++)
+        {
+            if (fabs(A[r][c]) > fabs(A[best][c]))
+            {
+                best = r;
+            }
+        }
+        if (best != c)
+        {
+            for (int k = c; k <= m; k++)
+            {
+                swap(A[c][k], A[best][k]);
+            }
+        }
+        for (int r = c + 1; r < m; r++)
+        {
+            double f = A[r][c] / A[c][c];
+            for (int k = c; k <= m; k++)
+            {
+                A[r][k] -= f * A[c][k];
+            }
+        }
+    }
+    for (int r = m - 1; r >= 0; r--)
+    {
+        double sum = A[r][m];
+        for (int k = r + 1; k < m; k++)
+        {
+            sum -= A[r][k] * x[k];
+        }
+        x[r] = sum / A[r][r];
+    }
+}
 
-    Bob b1 = make_bob(p[P_HEIGHT], p[P_L1], a1, p[P_VOL1]);
-    Bob b2 = make_bob(b1.height, p[P_L2], a2, p[P_VOL2]);
+void motion(double s[], double d[])
+{
+    int n = bob_count();
+    bool el = is_elastic();
+    int m = n + (el ? 1 : 0);
 
-    double me1 = p[P_M1] + 0.5 * b1.rho_env * p[P_VOL1];
-    double me2 = p[P_M2] + 0.5 * b2.rho_env * p[P_VOL2];
-    double L1 = b1.len;
-    double L2 = b2.len;
-    double sd = sin(a1 - a2);
-    double cd = cos(a1 - a2);
+    double z = 0.0;
+    double zd = 0.0;
+    if (el)
+    {
+        z = s[2 * n];
+        zd = s[2 * n + 1];
+    }
 
-    double G1 = p[P_M1] * b1.g - b1.fa;
-    double G2 = p[P_M2] * b2.g - b2.fa;
+    Bob b[NMAX];
+    double me[NMAX], L[NMAX], sn[NMAX], cs[NMAX], w[NMAX];
+    double Px[NMAX], Py[NMAX];
 
-    double v1x = L1 * w1 * cos(a1);
-    double v1y = L1 * w1 * sin(a1);
-    double v2x = v1x + L2 * w2 * cos(a2);
-    double v2y = v1y + L2 * w2 * sin(a2);
+    double h = p[P_HEIGHT] + z;
+    double vx = 0.0;
+    double vy = zd;
+    double ax = 0.0;
+    double ay = 0.0;
+    double mass_sum = 0.0;
 
-    double k1 = drag_k(b1, p[P_VOL1], me1, v1x - b1.wind, v1y);
-    double k2 = drag_k(b2, p[P_VOL2], me2, v2x - b2.wind, v2y);
+    for (int i = 0; i < n; i++)
+    {
+        double a = s[2 * i];
+        w[i] = s[2 * i + 1];
+        b[i] = make_bob(h, bob_len0(i), a, bob_vol(i));
+        h = b[i].height;
 
-    double F1x = -k1 * (v1x - b1.wind);
-    double F1y = -k1 * v1y;
-    double F2x = -k2 * (v2x - b2.wind);
-    double F2y = -k2 * v2y;
+        me[i] = bob_mass(i) + 0.5 * b[i].rho_env * bob_vol(i);
+        L[i] = b[i].len;
+        sn[i] = sin(a);
+        cs[i] = cos(a);
+        mass_sum += bob_mass(i);
 
-    double M11 = (me1 + me2) * L1 * L1;
-    double M12 = me2 * L1 * L2 * cd;
-    double M22 = me2 * L2 * L2;
+        vx += L[i] * cs[i] * w[i];
+        vy += L[i] * sn[i] * w[i];
+        ax -= L[i] * sn[i] * w[i] * w[i];
+        ay += L[i] * cs[i] * w[i] * w[i];
 
-    double r1 = -me2 * L1 * L2 * w2 * w2 * sd
-        - (G1 + G2) * L1 * sin(a1)
-        + (F1x + F2x) * L1 * cos(a1)
-        + (F1y + F2y) * L1 * sin(a1);
+        double k = drag_k(b[i], bob_vol(i), me[i], vx - b[i].wind, vy);
+        double Fx = -k * (vx - b[i].wind);
+        double Fy = -k * vy - (bob_mass(i) * b[i].g - b[i].fa);
 
-    double r2 = me2 * L1 * L2 * w1 * w1 * sd
-        - G2 * L2 * sin(a2)
-        + F2x * L2 * cos(a2)
-        + F2y * L2 * sin(a2);
+        Px[i] = Fx - me[i] * ax;
+        Py[i] = Fy - me[i] * ay;
+    }
 
-    double det = M11 * M22 - M12 * M12;
-    d[0] = w1;
-    d[1] = (r1 * M22 - r2 * M12) / det;
-    d[2] = w2;
-    d[3] = (M11 * r2 - M12 * r1) / det;
+    double Sx[NMAX], Sy[NMAX], Ms[NMAX];
+    double sx = 0.0;
+    double sy = 0.0;
+    double sm = 0.0;
+    for (int i = n - 1; i >= 0; i--)
+    {
+        sx += Px[i];
+        sy += Py[i];
+        sm += me[i];
+        Sx[i] = sx;
+        Sy[i] = sy;
+        Ms[i] = sm;
+    }
+
+    double A[NMAX + 1][NMAX + 2];
+    for (int j = 0; j < n; j++)
+    {
+        for (int k = 0; k < n; k++)
+        {
+            int top = (j > k) ? j : k;
+            A[j][k] = Ms[top] * L[j] * L[k] * (cs[j] * cs[k] + sn[j] * sn[k]);
+        }
+        A[j][m] = L[j] * (cs[j] * Sx[j] + sn[j] * Sy[j]);
+    }
+
+    if (el)
+    {
+        double m0 = p[P_SM];
+        double ks = p[P_SK];
+        double cdamp = 2.0 * SUSP_ZETA * sqrt(ks * (m0 + Ms[0]));
+        double g_s = gravity_at(p[P_HEIGHT] + z);
+        double fs = -m0 * g_s + (m0 + mass_sum) * p[P_G] - ks * z - cdamp * zd;
+
+        for (int j = 0; j < n; j++)
+        {
+            A[j][n] = Ms[j] * L[j] * sn[j];
+            A[n][j] = A[j][n];
+        }
+        A[n][n] = m0 + Ms[0];
+        A[n][m] = Sy[0] + fs;
+    }
+
+    double x[NMAX + 1];
+    solve_system(A, m, x);
+
+    for (int i = 0; i < n; i++)
+    {
+        d[2 * i] = w[i];
+        d[2 * i + 1] = x[i];
+    }
+    d[2 * n] = 0.0;
+    d[2 * n + 1] = 0.0;
+    if (el)
+    {
+        d[2 * n] = zd;
+        d[2 * n + 1] = x[n];
+    }
 }
 
 static void rk4_step(double h)
 {
-    double k1[4], k2[4], k3[4], k4[4], t[4];
+    int sz = 2 * bob_count() + 2;
+    double k1[2 * NMAX + 2], k2[2 * NMAX + 2], k3[2 * NMAX + 2], k4[2 * NMAX + 2], t[2 * NMAX + 2];
 
     motion(y, k1);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < sz; i++)
     {
         t[i] = y[i] + 0.5 * h * k1[i];
     }
     motion(t, k2);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < sz; i++)
     {
         t[i] = y[i] + 0.5 * h * k2[i];
     }
     motion(t, k3);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < sz; i++)
     {
         t[i] = y[i] + h * k3[i];
     }
     motion(t, k4);
 
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < sz; i++)
     {
         y[i] = y[i] + h / 6.0 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
     }
@@ -250,10 +416,24 @@ static void rk4_step(double h)
 
 void physics_step()
 {
-    double w = fabs(y[1]);
-    if (fabs(y[3]) > w)
+    int cnt = bob_count();
+    int sz = 2 * cnt + 2;
+
+    double w = 0.0;
+    for (int i = 0; i < cnt; i++)
     {
-        w = fabs(y[3]);
+        if (fabs(y[2 * i + 1]) > w)
+        {
+            w = fabs(y[2 * i + 1]);
+        }
+    }
+    if (is_elastic())
+    {
+        double ws = sqrt(p[P_SK] / p[P_SM]);
+        if (ws > w)
+        {
+            w = ws;
+        }
     }
 
     int n = 1 + (int)(w * DT / 0.05);
@@ -267,23 +447,33 @@ void physics_step()
         rk4_step(DT / n);
     }
 
-    if (!isfinite(y[0] + y[1] + y[2] + y[3]) || fabs(y[1]) > 1e5 || fabs(y[3]) > 1e5)
+    for (int i = 0; i < sz; i++)
     {
-        reset_pendulum();
-        return;
+        if (!isfinite(y[i]) || (i % 2 == 1 && fabs(y[i]) > 1e5))
+        {
+            reset_pendulum();
+            return;
+        }
     }
 
-    y[0] = normalize_angle(y[0]);
-    y[2] = normalize_angle(y[2]);
+    for (int i = 0; i < cnt; i++)
+    {
+        y[2 * i] = normalize_angle(y[2 * i]);
+    }
     update_rods();
 }
 
 void reset_pendulum()
 {
+    for (int i = 0; i < 2 * NMAX + 2; i++)
+    {
+        y[i] = 0.0;
+    }
     y[0] = 2.0944;
-    y[1] = 0.0;
-    y[2] = -0.1745;
-    y[3] = 0.0;
+    for (int i = 1; i < NMAX; i++)
+    {
+        y[2 * i] = (i % 2 == 1) ? -0.1745 : 0.1745;
+    }
     sim_time = 0.0;
     update_rods();
 }

@@ -56,6 +56,17 @@ void apply_parameter(int idx, double val) {
     else if (idx == P_VOL2) {
         p[P_RHO_B2] = p[P_M2] / p[P_VOL2];
     }
+
+    if (idx == P_N)
+    {
+        reset_pendulum();
+    }
+    else if (idx == P_SUSP)
+    {
+        y[2 * bob_count()] = 0.0;
+        y[2 * bob_count() + 1] = 0.0;
+        update_rods();
+    }
 }
 
 void stop_input(const char msg[]) {
@@ -121,6 +132,9 @@ static void check_input() {
             << " до " << info[selected].max;
         error_text = msg.str();
         return;
+    }
+    if (selected == P_N || selected == P_SUSP) {
+        val = round_to_int(val);
     }
     if (selected == P_RHO_E1 && val > p[P_RHO_E2]) {
         ostringstream msg;

@@ -42,7 +42,30 @@ void place_pendulum_on_grid()
         grid[r][GRID_W] = '\0';
     }
 
-    double rows_per_m = (GRID_H / 2.0 - 1.0) / (bob1.len + bob2.len);
+    int n = bob_count();
+    double total = 0.0;
+    for (int i = 0; i < n; i++)
+    {
+        total += bobs[i].len;
+    }
+
+    double zmax = max_deflection();
+    double z = support_z();
+    if (z > zmax)
+    {
+        z = zmax;
+    }
+    if (z < -zmax)
+    {
+        z = -zmax;
+    }
+
+    double rows_per_m = (GRID_H / 2.0 - 1.0) / (total + zmax);
+    double rows_for_width = (GRID_W / 2.0 - 1.0) / (2.0 * total);
+    if (rows_for_width < rows_per_m)
+    {
+        rows_per_m = rows_for_width;
+    }
     double cols_per_m = rows_per_m * 2.0;
     int cx = GRID_W / 2;
     int cy = GRID_H / 2;
@@ -56,21 +79,37 @@ void place_pendulum_on_grid()
         }
     }
 
-    double x1 = bob1.len * sin(y[0]);
-    double y1 = -bob1.len * cos(y[0]);
-    double x2 = x1 + bob2.len * sin(y[2]);
-    double y2 = y1 - bob2.len * cos(y[2]);
+    int r_top = cy - round_to_int(z * rows_per_m);
+    if (is_elastic())
+    {
+        int r_from = (r_top < cy) ? r_top : cy;
+        int r_to = (r_top < cy) ? cy : r_top;
+        for (int r = r_from; r <= r_to; r++)
+        {
+            put_char(cx - 3, r, '.');
+        }
+    }
 
-    int c1 = cx + round_to_int(x1 * cols_per_m);
-    int r1 = cy - round_to_int(y1 * rows_per_m);
-    int c2 = cx + round_to_int(x2 * cols_per_m);
-    int r2 = cy - round_to_int(y2 * rows_per_m);
+    int col[NMAX + 1];
+    int row[NMAX + 1];
+    col[0] = cx;
+    row[0] = r_top;
+    double px = 0.0;
+    double py = z;
+    for (int i = 0; i < n; i++)
+    {
+        px += bobs[i].len * sin(y[2 * i]);
+        py -= bobs[i].len * cos(y[2 * i]);
+        col[i + 1] = cx + round_to_int(px * cols_per_m);
+        row[i + 1] = cy - round_to_int(py * rows_per_m);
+        draw_line(col[i], row[i], col[i + 1], row[i + 1], '*');
+    }
 
-    draw_line(cx, cy, c1, r1, '*');
-    draw_line(c1, r1, c2, r2, '*');
-    put_char(cx, cy, '+');
-    put_char(c1, r1, 'O');
-    put_char(c2, r2, '@');
+    put_char(col[0], row[0], '+');
+    for (int i = 1; i <= n; i++)
+    {
+        put_char(col[i], row[i], (i == n) ? '@' : 'O');
+    }
 }
 
 int mode = MODE_NORMAL;
@@ -124,7 +163,7 @@ void print_right_part(int row)
     if (row == 0) {
         cout << "   ПАРАМЕТРЫ            значение  ед.";
     }
-    else if (row >= 1 && row <= PARAM_COUNT)
+    else if (row >= 1 && row <= PARAM_SHOWN)
     {
         int n = row - 1;
         char marker = ' ';
@@ -137,28 +176,52 @@ void print_right_part(int row)
     }
     else
     {
-        int calc_line = row - PARAM_COUNT;
-        if (calc_line == 1)      cout << " РАСЧЁТ                    Груз 1       Груз 2";
-        else if (calc_line == 2) calc_row("Среда", 'f', 0, (double)bob1.medium, (double)bob2.medium);
-        else if (calc_line == 3) calc_row("Сила Архимеда, Н", 'f', 4, bob1.fa, bob2.fa);
-        else if (calc_line == 4) calc_row("Длина, м", 'f', 6, bob1.len, bob2.len);
-        else if (calc_line == 5) calc_row("Удлинение", 'e', 3, bob1.len / p[P_L1] - 1.0, bob2.len / p[P_L2] - 1.0);
-        else if (calc_line == 6) calc_row("Температура, К", 'f', 2, bob1.temp, bob2.temp);
-        else if (calc_line == 7) calc_row("Высота, м", 'f', 2, bob1.height, bob2.height);
-        else if (calc_line == 8) calc_row("g, м/с^2", 'f', 5, bob1.g, bob2.g);
-        else if (calc_line == 9) calc_row("Угол, град", 'f', 1, y[0] * 180.0 / PI, y[2] * 180.0 / PI);
-        else if (calc_line == 10) calc_row("Ветер, м/с", 'f', 3, bob1.wind, bob2.wind);
-        else if (calc_line == 11) calc_row("Погружён, %", 'f', 0, bob1.sub * 100.0, bob2.sub * 100.0);
+        int calc_line = row - PARAM_SHOWN;
+        const Bob& first = bobs[0];
+        const Bob& last = bobs[bob_count() - 1];
+        if (calc_line == 1)      cout << " РАСЧЁТ                    Груз 1       Груз N";
+        else if (calc_line == 2) calc_row("Среда", 'f', 0, (double)first.medium, (double)last.medium);
+        else if (calc_line == 3) calc_row("Сила Архимеда, Н", 'f', 4, first.fa, last.fa);
+        else if (calc_line == 4) calc_row("Длина, м", 'f', 6, first.len, last.len);
+        else if (calc_line == 5) calc_row("Удлинение", 'e', 3, first.len / p[P_L1] - 1.0, last.len / (bob_count() == 1 ? p[P_L1] : p[P_L2]) - 1.0);
+        else if (calc_line == 6) calc_row("Температура, К", 'f', 2, first.temp, last.temp);
+        else if (calc_line == 7) calc_row("Высота, м", 'f', 2, first.height, last.height);
+        else if (calc_line == 8) calc_row("g, м/с^2", 'f', 5, first.g, last.g);
+        else if (calc_line == 9) calc_row("Угол, град", 'f', 1, y[0] * 180.0 / PI, y[2 * (bob_count() - 1)] * 180.0 / PI);
+        else if (calc_line == 10) calc_row("Ветер, м/с", 'f', 3, first.wind, last.wind);
+        else if (calc_line == 11) calc_row("Погружён, %", 'f', 0, first.sub * 100.0, last.sub * 100.0);
+        else if (calc_line == 12) cout << ' ' << pad("Смещ. подвеса, м", 20) << ' ' << fixed << setprecision(4) << setw(11) << support_z() << defaultfloat << setprecision(6);
     }
 }
 
 void print_header(const char tail[])
 {
-    cout << " ДВОЙНОЙ МАЯТНИК   t = " << fixed << setprecision(2) << sim_time
+    cout << " МАЯТНИК   t = " << fixed << setprecision(2) << sim_time
         << " с   Граница сред: " << showpos << p[P_BOUND] << noshowpos
         << " м   Ветер: " << showpos << setprecision(1) << p[P_WIND] << noshowpos
-        << " м/с" << tail << "\033[K\n";
+        << " м/с   Грузов: " << bob_count() << "   Подвес: " << (is_elastic() ? "упругий" : "жёсткий")
+        << tail << "\033[K\n";
     cout << defaultfloat << setprecision(6);
+}
+
+static void print_grid_row(int r)
+{
+    for (int c = 0; c < GRID_W; c++)
+    {
+        char ch = grid[r][c];
+        if (ch == '.')
+        {
+            cout << "\033[31m.\033[0m";
+        }
+        else if (ch == 'O' || ch == '@')
+        {
+            cout << "\033[32m" << ch << "\033[0m";
+        }
+        else
+        {
+            cout << ch;
+        }
+    }
 }
 
 void draw_screen()
@@ -175,7 +238,8 @@ void draw_screen()
     }
 
     for (int r = 0; r < GRID_H; r++) {
-        cout << grid[r] << " | ";
+        print_grid_row(r);
+        cout << " | ";
         print_right_part(r);
         cout << "\033[K\n";
     }
@@ -183,7 +247,7 @@ void draw_screen()
     cout << string(SEP_W, '-') << "\033[K\n";
 
     cout << " Граница двух сред: [+] поднять   [-] опустить\033[K\n";
-    cout << " [P] пауза   [R] сброс углов   [Q] выход\033[K\n";
+    cout << " [P] пауза   [R] сброс   [S] подвес   [N] число грузов   [Q] выход\033[K\n";
 
     if (mode == MODE_NORMAL) {
         cout << ' ';

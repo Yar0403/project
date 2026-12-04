@@ -6,7 +6,7 @@ const double EARTH_RADIUS = 6371000.0;
 const double BASE_TEMP = 293.15;
 const double DT = 0.001;
 const int    GRID_W = 59;
-const int    GRID_H = 31;
+const int    GRID_H = 34;
 
 const int P_TEMP = 0;
 const int P_GRAD = 1;
@@ -27,7 +27,12 @@ const int P_DRAG2 = 15;
 const int P_RHO_E1 = 16;
 const int P_RHO_E2 = 17;
 const int P_WIND = 18;
-const int PARAM_COUNT = 19;
+const int P_SK = 19;
+const int P_SM = 20;
+const int P_SUSP = 21;
+const int P_N = 22;
+const int PARAM_COUNT = 23;
+const int PARAM_SHOWN = 21;
 
 struct ParamInfo {
     char key;

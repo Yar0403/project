@@ -1,4 +1,6 @@
 #include <iostream>
+#include <string>
+#include <cstdlib>
 
 #include "params.h"
 #include "physics.h"
@@ -12,10 +14,28 @@ int main() {
     int key;
     double pending = 0.0;
     double last_time;
+    string line;
 
     ios::sync_with_stdio(false);
 
-    cout << "Окно терминала должно быть не меньше 115 столбцов и 38 строк.\n";
+    cout << "Число грузов (1-" << NMAX << "), Enter = " << p[P_N] << ": ";
+    cout.flush();
+    getline(cin, line);
+    if (!line.empty()) {
+        int n = atoi(line.c_str());
+        if (n < 1) n = 1;
+        if (n > NMAX) n = NMAX;
+        p[P_N] = n;
+    }
+
+    cout << "Подвес: 0 - жёсткий, 1 - упругий, Enter = " << p[P_SUSP] << ": ";
+    cout.flush();
+    getline(cin, line);
+    if (!line.empty()) {
+        p[P_SUSP] = (atoi(line.c_str()) > 0) ? 1.0 : 0.0;
+    }
+
+    cout << "Окно терминала должно быть не меньше 115 столбцов и 41 строки.\n";
     cout << "Если окно меньше, растяните его мышью.\nКогда будет готово, нажмите Enter...\n";
     cout.flush();
 

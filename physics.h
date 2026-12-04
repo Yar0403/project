@@ -1,6 +1,8 @@
 #ifndef PHYSICS_H
 #define PHYSICS_H
 
+const int NMAX = 10;
+
 struct Bob {
     double len;
     double temp;
@@ -14,18 +16,21 @@ struct Bob {
     int medium;
 };
 
-extern Bob bob1;
-extern Bob bob2;
+extern Bob bobs[NMAX];
 
-extern double y[4];
+extern double y[2 * NMAX + 2];
 extern double sim_time;
 
 int round_to_int(double x);
 double normalize_angle(double a);
 double gravity_at(double h);
+int bob_count();
+bool is_elastic();
+double support_z();
+double max_deflection();
 Bob make_bob(double h, double l0, double angle, double vol);
 void update_rods();
-void motion(double s[4], double d[4]);
+void motion(double s[], double d[]);
 void physics_step();
 void reset_pendulum();
 
